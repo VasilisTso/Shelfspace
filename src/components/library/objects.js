@@ -1,4 +1,5 @@
 import { kindMeta, statusLabel } from '../../lib/kinds';
+import { progressLabel } from '../../lib/progress';
 
 /**
  * Accessible name for an object button: covers are decorative, so the name carries what a
@@ -10,6 +11,7 @@ export function itemLabel(item, placeName) {
   parts.push(kindMeta(item.kind).label);
   if (placeName) parts.push(placeName);
   if (item.status === 'active' || item.status === 'wishlist') parts.push(statusLabel(item.status));
+  if (item.status === 'active' && item.progress != null) parts.push(progressLabel(item));
   if (item.lentTo) parts.push(`lent to ${item.lentTo}`);
   return parts.join(', ');
 }

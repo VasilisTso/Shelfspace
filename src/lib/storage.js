@@ -5,6 +5,7 @@
 import seedItems from '../data/items.json';
 import seedLocations from '../data/locations.json';
 import { toCoverColor } from './cover';
+import { toProgress } from './progress';
 import {
   ACTIVITY_TYPE_IDS,
   DEFAULT_KIND,
@@ -27,6 +28,8 @@ export const KEYS = {
   night: 'tavern:v3:night',
   /** Library view (shelf, grid or list). */
   view: 'tavern:v3:view',
+  /** Library sort order. */
+  sort: 'tavern:v3:sort',
   /** Pick tab filters and game night mode. */
   pick: 'tavern:v3:pick',
   theme: 'tavern:theme',
@@ -89,6 +92,8 @@ const toTags = (list) =>
   Array.isArray(list) ? [...new Set(list.map((t) => toText(t, 40)).filter(Boolean))] : [];
 const toNames = (list) =>
   Array.isArray(list) ? [...new Set(list.map((n) => toText(n, 60)).filter(Boolean))] : [];
+/** `YYYY-MM-DD`, or null. */
+const toDay = (value) => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : null);
 const toRating = (value) => clamp(toInt(value) ?? 0, 0, MAX_RATING);
 
 /** Only http(s) URLs; anything else (javascript:, data:, junk) becomes null. */
@@ -131,7 +136,10 @@ export function normalizeItem(item, fallbackAddedAt = new Date().toISOString()) 
   const length = has('length') ? toInt(item.length ?? item.playtime) : null;
   const year = has('year') ? toInt(item.year) : null;
 
-  return {
+  const lentTo = toText(item.lentTo, 60);
+  const episodes = kind === 'film' && format === 'series' ? toInt(item.episodes) : null;
+
+  const clean = {
     id: toId(item.id) ?? uid(),
     title,
     kind,
@@ -148,10 +156,17 @@ export function normalizeItem(item, fallbackAddedAt = new Date().toISOString()) 
     length: length == null ? null : clamp(length, 1, 99999),
     ...toPlayers(kind, item.minPlayers, item.maxPlayers),
     platform: has('platform') ? toText(item.platform, 40) : '',
-    lentTo: toText(item.lentTo, 60),
+    lentTo,
+    /** Day it was lent; null when it is home or the day is unknown. */
+    lentAt: lentTo ? toDay(item.lentAt) : null,
+    /** Episodes in a series, for progress. */
+    episodes: episodes == null ? null : clamp(episodes, 1, 9999),
+    /** Place on its shelf in "My order"; null until arranged. */
+    order: Number.isFinite(item.order) ? item.order : null,
     notes: toText(item.notes, 2000),
     addedAt: typeof item.addedAt === 'string' ? item.addedAt : fallbackAddedAt,
   };
+  return { ...clean, progress: toProgress(item.progress, clean) };
 }
 
 export function normalizeLocation(location) {

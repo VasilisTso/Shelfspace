@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { collapse } from '../../lib/motion';
-import { Pencil, Trash2, Trophy } from 'lucide-react';
+import { Ellipsis, Pencil, Trash2, Trophy } from 'lucide-react';
+import Menu from '../Menu';
 import Cover from '../covers/Cover';
 import { RatingStars } from '../library/Rating';
 import { activityVerb } from '../../lib/kinds';
@@ -48,8 +49,8 @@ function EntryRow({ entry, item, onEdit, onRemove }) {
       )}
 
       <div className="min-w-0 flex-1">
-        <h4 className={`font-display text-lg leading-tight font-bold ${item ? 'text-ink' : 'text-muted italic'}`}>
-          <span className={`mr-1.5 font-sans text-xs font-bold tracking-wide uppercase ${TYPE_TONE[entry.type]}`}>{verb}</span>
+        <h4 className={`font-display text-lg leading-tight font-bold break-words ${item ? 'text-ink' : 'text-muted italic'}`}>
+          <span className={`mr-1.5 font-sans text-xs max-sm:block max-sm:leading-relaxed font-bold tracking-wide uppercase ${TYPE_TONE[entry.type]}`}>{verb}</span>
           {title}
         </h4>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
@@ -75,7 +76,18 @@ function EntryRow({ entry, item, onEdit, onRemove }) {
         {entry.note && <p className="mt-1 max-w-prose text-sm text-muted italic">“{entry.note}”</p>}
       </div>
 
-      <div className="-mt-1 -mr-1 flex shrink-0 flex-col sm:flex-row">
+      <div className="-mt-1 -mr-2 shrink-0 sm:hidden">
+        <Menu
+          label={`Actions for the ${title} entry`}
+          icon={Ellipsis}
+          iconOnly
+          items={[
+            { id: 'edit', label: 'Edit entry', icon: Pencil, onSelect: () => onEdit(entry) },
+            { id: 'delete', label: 'Delete entry', icon: Trash2, danger: true, onSelect: () => onRemove(entry, title) },
+          ]}
+        />
+      </div>
+      <div className="-mt-1 -mr-1 flex shrink-0 max-sm:hidden">
         <button type="button" onClick={() => onEdit(entry)} aria-label={`Edit the ${title} entry`} className={iconBtn}>
           <Pencil aria-hidden="true" className="size-4" />
         </button>

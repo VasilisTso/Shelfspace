@@ -17,7 +17,7 @@ A private, zero-setup personal library for every kind of media at once, kept ent
 
 ## Operating Context
 - Planning and upkeep happen on a laptop; picking and logging happen on a phone, held in one hand, often in dim light.
-- Items live in named **places** (physical or digital). Lending is noted by hand ("lent to" a name).
+- Items live in named **places** (physical or digital). Lending is noted by hand ("lent to" a name, since a day); lent things stay off the wheel unless asked for.
 - **Game night mode** (optional): set a date, enter guests and RSVP from messages received elsewhere, note a house rule, filter by player count, lock in a pick, then log the session with winners.
 - Sharing happens only by exporting/importing a JSON backup (optionally with cover images) or copying a plain-text summary.
 
@@ -26,7 +26,9 @@ A private, zero-setup personal library for every kind of media at once, kept ent
 - Strictly local-only, single-device: data in `localStorage`, uploaded cover images in IndexedDB. No backend, accounts or sync, now or later. JSON backup is the only transfer path.
 - Media kinds and formats: board (box, card), video (disc, cartridge, digital), book (print, ebook, audio), film (Blu-ray, DVD, digital, series), music (vinyl, CD, digital).
 - Item status: backlog, active, done, dropped, wishlist. Rating 0–5. Length in minutes, or pages for print books. Player counts for board and video games only.
-- Three areas: **Library** (shelf, grid and list views; filters; a "Now" strip of active items; item detail; places manager), **Pick** (the wheel over a filtered pool, plus game night mode), **Log** (activity by month and stats per kind).
+- Progress on items in the middle: page, episode, hours or minutes by kind; none for board games and music.
+- Installable, and works offline after one visit (service worker over the app's own files only).
+- Three areas: **Library** (shelf, grid and list views; filters; a "Now" strip of active items; item detail; places manager; adding several titles at once; bulk edit; arranging shelves; lent-out list), **Pick** (the wheel over a filtered pool, plus game night mode), **Log** (activity by month, stats per kind, a year in review).
 - Covers are generated per kind and format from the title and an optional chosen color; an uploaded image or image URL sits inside the object's frame. No remote catalogue APIs.
 - Existing users have v2 data (`tavern:v2:*`) and older v1 keys; everything must migrate without loss, and v2 backups must still import.
 - Product name: **Shelfspace** (renamed from Local Tavern in Phase 7). Storage keys and the backup `app` id keep their old `tavern`/`local-tavern` values so existing data and backups still load.

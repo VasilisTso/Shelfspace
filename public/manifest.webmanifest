@@ -1,0 +1,19 @@
+{
+  "name": "Shelfspace",
+  "short_name": "Shelfspace",
+  "description": "Your games, books, films and music on one shelf, with a wheel for picking what's next.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1a120c",
+  "theme_color": "#1a120c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Pick something", "url": "./#pick" },
+    { "name": "Log", "url": "./#log" }
+  ]
+}

@@ -28,17 +28,17 @@ export function ChipGroup({ legend, name, options, value, onChange }) {
 }
 
 /** Kind chips: several can be on; none on means every kind. */
-export function KindChips({ value, onChange, legend = 'Show kinds', visibleLegend = false }) {
+export function KindChips({ value, onChange, legend = 'Show kinds', visibleLegend = false, autoFocus = false }) {
   const toggle = (id) => onChange(value.includes(id) ? value.filter((k) => k !== id) : [...value, id]);
   return (
     <fieldset className="min-w-0">
       <legend className={visibleLegend ? 'mb-1.5 text-xs font-semibold text-muted' : 'sr-only'}>{legend}</legend>
       <div className="flex flex-wrap gap-1.5">
-        {KINDS.map((kind) => {
+        {KINDS.map((kind, index) => {
           const Icon = kind.icon;
           return (
             <label key={kind.id} className="relative">
-              <input type="checkbox" checked={value.includes(kind.id)} onChange={() => toggle(kind.id)} className="peer sr-only" />
+              <input type="checkbox" data-autofocus={autoFocus && index === 0 ? true : undefined} checked={value.includes(kind.id)} onChange={() => toggle(kind.id)} className="peer sr-only" />
               <span className={chip}>
                 <Icon aria-hidden="true" className="size-4" />
                 {kind.plural}
@@ -46,6 +46,26 @@ export function KindChips({ value, onChange, legend = 'Show kinds', visibleLegen
             </label>
           );
         })}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Tags as chips, for sheets where a dropdown would be cut off. */
+export function TagChips({ tags, selected, onChange }) {
+  const toggle = (tag) => onChange(selected.includes(tag) ? selected.filter((t) => t !== tag) : [...selected, tag]);
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-1.5 text-xs font-semibold text-muted">Tags (any of these)</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {tags.map(({ tag, count }) => (
+          <label key={tag} className="relative">
+            <input type="checkbox" checked={selected.includes(tag)} onChange={() => toggle(tag)} className="peer sr-only" />
+            <span className={chip}>
+              {tag} <span className="tabular text-xs">{count}</span>
+            </span>
+          </label>
+        ))}
       </div>
     </fieldset>
   );

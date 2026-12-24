@@ -73,6 +73,12 @@ export function monogram(title) {
   return (pick[0][0] + pick[1][0]).toUpperCase();
 }
 
+/** Hue (degrees) of an item's cover, for shelving by color. */
+export function coverHue({ title = '', color = null }) {
+  const picked = COLOR_BY_ID.get(toCoverColor(color)) ?? COVER_COLORS[hashString(title.trim().toLowerCase()) % COVER_COLORS.length];
+  return picked.h;
+}
+
 export const COVER_ORNAMENTS = ['bands', 'frame', 'corner', 'sun', 'stripes'];
 
 /**

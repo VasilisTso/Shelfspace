@@ -1,20 +1,27 @@
-import { useMemo, useState } from 'react';
-import { NotebookPen } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
+import { ArrowDown, CalendarHeart, NotebookPen } from 'lucide-react';
 import ActivityList from './ActivityList';
-import LogStats from './LogStats';
+import LogStats, { YearSentence } from './LogStats';
+import YearReview from './YearReview';
 import { KindChips } from '../Chips';
 import ItemObject from '../library/ItemObject';
 import { frontWidth } from '../../lib/cover';
-import { filterActivityByKind } from '../../lib/log';
+import { filterActivityByKind, logStats } from '../../lib/log';
 import { nowItems } from '../../lib/shelf';
 import { btnPrimary, btnSecondary } from '../ui';
 
 /** Log tab: the activity log beside the stats it feeds, both filtered by kind. */
-export default function Log({ items, activityApi, onLog, onEdit, toast }) {
+export default function Log({ items, activityApi, onLog, onEdit, onOpenItem, toast }) {
   const { activity, removeActivity, restoreActivity } = activityApi;
   const [kinds, setKinds] = useState([]);
   const empty = items.length === 0;
   const shown = useMemo(() => filterActivityByKind(activity, items, kinds), [activity, items, kinds]);
+
+  const stats = useMemo(() => logStats(activity, items, { kinds }), [activity, items, kinds]);
+  const [review, setReview] = useState(false);
+  const reduceMotion = useReducedMotion();
+  const statsRef = useRef(null);
 
   const remove = (entry, title) => {
     const removed = removeActivity(entry.id);
@@ -78,23 +85,44 @@ export default function Log({ items, activityApi, onLog, onEdit, toast }) {
     );
   }
 
+  if (review) return <YearReview activity={activity} items={items} onOpenItem={onOpenItem} onBack={() => setReview(false)} />;
+
+  const toStats = () => {
+    statsRef.current?.focus({ preventScroll: true });
+    statsRef.current?.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+  };
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2 className="font-display text-3xl font-extrabold sm:text-4xl">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-2xl font-extrabold sm:text-4xl">
           The log{' '}
           <span className="tabular font-sans text-base font-semibold text-muted">
             {shown.length} {shown.length === 1 ? 'entry' : 'entries'}
           </span>
         </h2>
-        {logButton()}
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setReview(true)} aria-label="Year in review" className={`${btnSecondary} max-sm:px-3`}>
+            <CalendarHeart aria-hidden="true" className="size-4" />
+            <span className="max-sm:hidden">Year in review</span>
+          </button>
+          {logButton()}
+        </div>
+      </div>
+
+      <div className="lg:hidden">
+        <YearSentence year={stats.year} figures={stats.figures} />
+        <button type="button" onClick={toStats} className="mt-1 inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-accent">
+          <ArrowDown aria-hidden="true" className="size-4" />
+          All stats
+        </button>
       </div>
 
       <KindChips value={kinds} onChange={setKinds} legend="Show entries for these kinds" />
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
-        <aside aria-label="Stats" className="order-last">
-          <LogStats activity={activity} items={items} kinds={kinds} />
+        <aside ref={statsRef} tabIndex={-1} aria-label="Stats" className="order-last scroll-mt-20 outline-none">
+          <LogStats activity={activity} items={items} kinds={kinds} onOpenItem={onOpenItem} />
         </aside>
         {shown.length === 0 ? (
           <div className="rounded-md border border-dashed border-line-strong px-5 py-10 text-center">

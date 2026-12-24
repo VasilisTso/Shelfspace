@@ -4,7 +4,9 @@
 import { fitsPlayers } from './night';
 import { isKind, lengthUnit } from './kinds';
 
-export const MAX_SLICES = 16;
+/** Slices the wheel holds before titles stop fitting: fewer on phones, where it is smaller. */
+export const MAX_SLICES = 12;
+export const MAX_SLICES_PHONE = 10;
 
 /** Small seeded PRNG (mulberry32) so a sample stays put across renders. */
 export function seededRandom(seed) {
@@ -49,6 +51,7 @@ export const DEFAULT_PICK = {
   status: 'backlog',
   budget: 'any',
   tags: [],
+  includeLent: false,
   favorNeglected: true,
   nightMode: false,
   nightSource: 'fits',
@@ -66,6 +69,7 @@ export function normalizePick(stored) {
     status: oneOf(PICK_STATUSES.map((s) => s.id), stored.status, DEFAULT_PICK.status),
     budget: oneOf(TIME_BUDGETS.map((b) => b.id), stored.budget, DEFAULT_PICK.budget),
     tags: strings(stored.tags),
+    includeLent: stored.includeLent === true,
     favorNeglected: stored.favorNeglected !== false,
     nightMode: stored.nightMode === true,
     nightSource: oneOf(NIGHT_SOURCES, stored.nightSource, DEFAULT_PICK.nightSource),
@@ -112,6 +116,8 @@ export function wheelPool(items, pick, { players = null } = {}) {
   const budget = TIME_BUDGETS.find((b) => b.id === pick.budget)?.max ?? null;
   return items.filter((item) => {
     if (!statuses.includes(item.status)) return false;
+    // Something at a friend's place can't be started tonight.
+    if (item.lentTo && !pick.includeLent) return false;
     if (pick.kinds.length && !pick.kinds.includes(item.kind)) return false;
     if (pick.location !== 'any' && item.locationId !== pick.location) return false;
     if (pick.tags.length && !pick.tags.some((t) => item.tags.includes(t))) return false;
@@ -128,12 +134,12 @@ const DAY = 24 * 60 * 60 * 1000;
 const daysSince = (date, now) => (date ? Math.max(0, (now - new Date(date).getTime()) / DAY) : 0);
 
 /**
- * Weight for "favor what's been neglected", 1 to 7. Something used today weighs 1, rising with
+ * Weight for "favor what's been neglected", 2 to 7. Something used today weighs 2 (enough for a labelled slice), rising with
  * the days since the last use (capped at six months). Never used weighs 4 to 7, more the longer
  * it has sat in the library.
  */
 export function neglectWeight(item, lastUsed, now = Date.now()) {
-  if (lastUsed) return 1 + Math.min(daysSince(lastUsed, now), 180) / 30;
+  if (lastUsed) return 2 + Math.min(daysSince(lastUsed, now), 180) / 36;
   const age = item?.addedAt ? daysSince(item.addedAt, now) : 180;
   return 4 + Math.min(age, 180) / 60;
 }

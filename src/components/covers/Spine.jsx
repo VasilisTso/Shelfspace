@@ -1,5 +1,6 @@
 import { formatMeta, isDigitalFormat } from '../../lib/kinds';
 import { spineSize } from '../../lib/cover';
+import { surname } from '../../lib/names';
 
 /** Which spine an item shows on the shelf. */
 function spineFamily(kind, format) {
@@ -9,9 +10,6 @@ function spineFamily(kind, format) {
   if (kind === 'music') return format === 'cd' ? 'case' : 'record';
   return 'case';
 }
-
-/** Book spines carry the author's surname at the foot, as real ones do. */
-const surname = (creator) => creator.trim().split(/\s+/).pop() ?? '';
 
 /** Average advance of a condensed Bricolage glyph, in em. */
 const GLYPH = 0.5;
@@ -44,6 +42,7 @@ function titleFit(item, hasFoot) {
 export default function Spine({ item, cover }) {
   const family = spineFamily(item.kind, item.format);
   const Icon = formatMeta(item.kind, item.format).icon;
+  // Book spines carry the author's surname at the foot, as real ones do.
   const foot = family === 'book' || family === 'record' ? surname(item.creator) : '';
   const fit = titleFit(item, Boolean(foot));
 

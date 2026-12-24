@@ -218,3 +218,51 @@ export function filterActivityByKind(activity, items, kinds) {
   const kindOf = new Map(items.map((i) => [i.id, i.kind]));
   return activity.filter((a) => kinds.includes(kindOf.get(a.itemId)));
 }
+
+/** Years that have entries, newest first. */
+export function logYears(activity) {
+  return [...new Set(activity.map((a) => a.date.slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))].sort().reverse().map(Number);
+}
+
+/**
+ * One year of the log for the review page: the Log stats of that year alone, plus what was
+ * finished (month by month), the best rated finishes and the people at the table.
+ */
+export function yearReview(activity, items, year) {
+  const entries = activity.filter((a) => a.date.startsWith(`${year}-`));
+  const itemById = new Map(items.map((i) => [i.id, i]));
+  const stats = logStats(entries, items, { now: new Date(year, 11, 31).getTime() });
+
+  const finishes = entries
+    .filter((a) => a.type === 'finished' && itemById.has(a.itemId))
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((entry) => ({ entry, item: itemById.get(entry.itemId) }));
+  const months = [];
+  for (const finish of finishes) {
+    const month = Number(finish.entry.date.slice(5, 7)) - 1;
+    if (months.at(-1)?.month !== month) {
+      months.push({ month, label: new Date(year, month, 1).toLocaleDateString(undefined, { month: 'long' }), finishes: [] });
+    }
+    months.at(-1).finishes.push(finish);
+  }
+
+  const best = finishes
+    .map(({ entry, item }) => ({ item, rating: entry.rating || item.rating }))
+    .filter((f) => f.rating >= 4)
+    .sort((a, b) => b.rating - a.rating)
+    .filter((f, i, all) => all.findIndex((x) => x.item.id === f.item.id) === i)
+    .slice(0, 5);
+
+  const people = new Map();
+  for (const entry of entries) {
+    for (const name of entry.players) {
+      const key = fold(name);
+      const person = people.get(key) ?? { name: name.trim(), count: 0 };
+      person.count += 1;
+      people.set(key, person);
+    }
+  }
+  const company = [...people.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 5);
+
+  return { year, entries: entries.length, stats, months, best, company };
+}

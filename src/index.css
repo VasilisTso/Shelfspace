@@ -110,6 +110,13 @@
     accent-color: var(--accent-fill);
     caret-color: var(--accent);
     scrollbar-color: var(--line-strong) var(--bg);
+    /* Anything scrolled or tabbed to stays clear of the header, and on phones of the tab bar. */
+    scroll-padding-top: 4.5rem;
+  }
+  @media (max-width: 639.98px) {
+    html {
+      scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    }
   }
 
   body {

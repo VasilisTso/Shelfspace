@@ -4,6 +4,7 @@ import Modal, { ModalActions, ModalHeader } from '../Modal';
 import { RatingInput } from '../library/Rating';
 import { localDateTimeString } from '../../lib/storage';
 import { KINDS, activityTypesFor, activityVerb, defaultActivityType, kindHasField } from '../../lib/kinds';
+import { PROGRESS_FIELD, progressTotal, progressUnit, toProgress } from '../../lib/progress';
 import { btnPrimary, btnSecondary, chip, field, hint, label } from '../ui';
 
 const NOTE_HINT = {
@@ -29,6 +30,7 @@ function toForm(entry, prefill, knownNames, items) {
     players,
     winners: (source.winners ?? []).filter((w) => hasName(players, w)),
     note: source.note ?? '',
+    progress: item?.progress == null ? '' : String(item.progress),
     // Names typed in this dialog that are not known yet, kept so their chips stay visible.
     options: [...knownNames, ...players.filter((p) => !hasName(knownNames, p))],
   };
@@ -102,6 +104,9 @@ function EntryForm({ entry, prefill, items, knownNames, onSave, onCancel, titleI
   const types = activityTypesFor(kind);
   const showPlayers = kind ? kindHasField(kind, 'players') : form.players.length > 0;
   const showWinners = kind === 'board' || (!kind && form.winners.length > 0);
+  // A new session can move the bookmark; old entries leave it alone.
+  const unit = !entry && item && form.type === 'session' ? progressUnit(item.kind, item.format) : null;
+  const total = unit ? progressTotal(item) : null;
   const showRating = form.type !== 'started';
 
   const set = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
@@ -112,7 +117,7 @@ function EntryForm({ entry, prefill, items, knownNames, onSave, onCancel, titleI
       const allowed = activityTypesFor(next?.kind).some((t) => t.id === prev.type);
       // Editing keeps the entry's type when it still applies; a new entry follows the item.
       const type = entry && allowed ? prev.type : defaultActivityType(next);
-      return { ...prev, itemId, type, keepMissing: false };
+      return { ...prev, itemId, type, keepMissing: false, progress: next?.progress == null ? '' : String(next.progress) };
     });
 
   const togglePlayer = (name) =>
@@ -171,6 +176,7 @@ function EntryForm({ entry, prefill, items, knownNames, onSave, onCancel, titleI
       winners: showWinners ? form.winners.filter((w) => hasName(players, w)) : [],
       rating: showRating ? form.rating : 0,
       note: form.note.trim(),
+      ...(unit && { progress: toProgress(form.progress.trim().replace(',', '.'), item) }),
     });
   };
 
@@ -259,6 +265,25 @@ function EntryForm({ entry, prefill, items, knownNames, onSave, onCancel, titleI
               <p className={`${hint} mt-1.5`}>Also puts it on your Now shelf.</p>
             )}
           </fieldset>
+        )}
+
+        {unit && (
+          <div>
+            <label htmlFor={`${uid}-progress`} className={label}>
+              {PROGRESS_FIELD[unit]} <span className="font-normal text-muted">(where you stopped)</span>
+            </label>
+            <div className="mt-1.5 flex items-center gap-2.5">
+              <input
+                id={`${uid}-progress`}
+                inputMode={unit === 'hour' ? 'decimal' : 'numeric'}
+                autoComplete="off"
+                value={form.progress}
+                onChange={(e) => set('progress', e.target.value)}
+                className={`${field} tabular w-24!`}
+              />
+              {total && <span className="tabular text-sm text-muted">of {total}</span>}
+            </div>
+          </div>
         )}
 
         {showPlayers && (

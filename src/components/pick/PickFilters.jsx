@@ -22,6 +22,7 @@ function summarize(pick, locations, night) {
     label(TIME_BUDGETS, pick.budget),
     place,
     pick.tags.length > 0 && countLabel(pick.tags.length, 'tag'),
+    pick.includeLent && 'Lent items too',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -103,16 +104,22 @@ export default function PickFilters({ pick, onChange, locations, tags, night }) 
           )}
         </div>
 
-        <label className="flex min-h-10 items-center gap-2.5 border-t border-line pt-3 text-sm text-ink">
-          <input
-            type="checkbox"
-            checked={pick.favorNeglected}
-            onChange={(e) => set('favorNeglected')(e.target.checked)}
-            className="size-4"
-          />
-          Favor what's gathering dust
-          <span className="text-muted">(bigger slice)</span>
-        </label>
+        <div className="border-t border-line pt-2">
+          <label className="flex min-h-10 items-center gap-2.5 text-sm text-ink">
+            <input
+              type="checkbox"
+              checked={pick.favorNeglected}
+              onChange={(e) => set('favorNeglected')(e.target.checked)}
+              className="size-4"
+            />
+            Favor what's gathering dust
+            <span className="text-muted">(bigger slice)</span>
+          </label>
+          <label className="flex min-h-10 items-center gap-2.5 text-sm text-ink">
+            <input type="checkbox" checked={pick.includeLent} onChange={(e) => set('includeLent')(e.target.checked)} className="size-4" />
+            Include things I’ve lent out
+          </label>
+        </div>
       </div>
     </section>
   );

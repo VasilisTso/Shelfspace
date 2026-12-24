@@ -9,7 +9,7 @@ const normalizeList = listOf(normalizeStoredItem);
 
 /** Library items (books, games, films, records). See `normalizeItem` in lib/storage for the shape. */
 export function useItems() {
-  const { items, add, update, remove, restore, replace } = useCollection(
+  const { items, add, update, updateMany, remove, removeMany, restore, replace } = useCollection(
     KEYS.items,
     defaultItems,
     normalizeItem,
@@ -21,6 +21,9 @@ export function useItems() {
     /** Returns the new item, or null if the input is invalid. */
     addItem: (input) => add({ ...input, id: undefined, addedAt: undefined }),
     updateItem: update,
+    /** Patches several items (Map of id -> patch); returns the Map that undoes it. */
+    updateItems: updateMany,
+    removeItems: removeMany,
     /** Returns `{ item, index }` for `restoreItem`. */
     removeItem: remove,
     restoreItem: restore,

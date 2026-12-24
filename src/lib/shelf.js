@@ -1,6 +1,8 @@
 // Library filtering, sorting and grouping. Pure functions so Pick can reuse them.
 import { fitsPlayers } from './night';
-import { STATUSES, kindHasField, kindMeta, lengthUnit } from './kinds';
+import { KINDS, STATUSES, kindHasField, kindMeta, lengthUnit } from './kinds';
+import { coverHue, frontAspect, spineSize } from './cover';
+import { surname } from './names';
 
 export const VIEWS = [
   { id: 'shelf', label: 'Shelf' },
@@ -37,7 +39,12 @@ export const SORTS = [
   { id: 'most', label: 'Most used' },
   { id: 'rating', label: 'Highest rated' },
   { id: 'year', label: 'Newest first' },
+  { id: 'kind', label: 'By kind' },
+  { id: 'color', label: 'By color' },
+  { id: 'manual', label: 'My order' },
 ];
+export const DEFAULT_SORT = 'title';
+export const normalizeSort = (value) => (SORTS.some((s) => s.id === value) ? value : null);
 
 /** `location`: 'any', a location id, or 'none' (no place, or a removed one). */
 export const DEFAULT_FILTERS = {
@@ -48,7 +55,6 @@ export const DEFAULT_FILTERS = {
   length: 'any',
   players: 'any',
   tags: [],
-  sort: 'title',
 };
 
 /** Filters other than search and kind, which sit behind the "Filters" toggle. Counts how many are set. */
@@ -90,7 +96,7 @@ const isUnplaced = (item, locationIds) => !item.locationId || !locationIds.has(i
 export function matchesFilters(item, filters, locationIds) {
   const query = fold(filters.query.trim());
   if (query) {
-    const haystack = [item.title, item.creator, item.platform, ...item.tags].filter(Boolean).map(fold);
+    const haystack = [item.title, item.creator, item.platform, item.lentTo, ...item.tags].filter(Boolean).map(fold);
     if (!haystack.some((text) => text.includes(query))) return false;
   }
 
@@ -115,7 +121,7 @@ export function matchesFilters(item, filters, locationIds) {
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base' });
 const byTitle = (a, b) => collator.compare(a.title, b.title);
-const surname = (creator) => creator.trim().split(/\s+/).pop() ?? '';
+const kindRank = (item) => KINDS.findIndex((k) => k.id === item.kind);
 
 /**
  * @param {object[]} items
@@ -147,6 +153,16 @@ export function sortItems(items, sort, useStats) {
       return list.sort((a, b) => b.rating - a.rating || byTitle(a, b));
     case 'year':
       return list.sort((a, b) => (b.year ?? -Infinity) - (a.year ?? -Infinity) || byTitle(a, b));
+    case 'kind':
+      return list.sort((a, b) => kindRank(a) - kindRank(b) || a.format.localeCompare(b.format) || byTitle(a, b));
+    case 'color':
+      return list.sort((a, b) => coverHue(a) - coverHue(b) || byTitle(a, b));
+    case 'manual':
+      // Items not arranged yet stand at the end, by title.
+      return list.sort((a, b) => {
+        if (a.order == null || b.order == null) return (a.order == null) - (b.order == null) || byTitle(a, b);
+        return a.order - b.order || byTitle(a, b);
+      });
     default:
       return list.sort(byTitle);
   }
@@ -182,6 +198,17 @@ export const nowItems = (items) =>
 /** Boxed games and vinyl stand face-out on the shelf; everything else shows its spine. */
 export const standsFaceOut = (item) =>
   (item.kind === 'board' && item.format === 'box') || (item.kind === 'music' && item.format === 'vinyl');
+
+/** Height of face-out objects on a board, in rem. */
+export const FACE_HEIGHT = 8.5;
+
+/** Width in rem a place's objects take standing side by side, board padding included. */
+export function shelfWidth(items) {
+  return items.reduce(
+    (sum, item) => sum + (standsFaceOut(item) ? FACE_HEIGHT * frontAspect(item.kind, item.format) + 1.125 : spineSize(item).width + 0.125),
+    1.5,
+  );
+}
 
 /** "Board game · Boxed game" */
 export const kindLine = (item) => {

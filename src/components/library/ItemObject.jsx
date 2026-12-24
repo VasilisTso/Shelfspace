@@ -1,9 +1,16 @@
 import { motion, useReducedMotion } from 'framer-motion';
-import { HandHelping } from 'lucide-react';
+import { Check, HandHelping } from 'lucide-react';
 import Cover from '../covers/Cover';
 import { frontAspect, spineSize } from '../../lib/cover';
 import { SPRING } from '../../lib/motion';
+import { progressFraction } from '../../lib/progress';
 import { objectLayoutId } from './objects';
+
+/** A ribbon hanging down the front as far as the owner has got; a short one when the end is unknown. */
+export function Bookmark({ item }) {
+  const done = progressFraction(item) ?? 0.2;
+  return <span className="lib-bookmark" aria-hidden="true" style={{ height: `${(14 + done * 78).toFixed(1)}%` }} />;
+}
 
 /**
  * An item drawn as its object inside a view (shelf, grid, list, Now). While the item is open in
@@ -12,8 +19,9 @@ import { objectLayoutId } from './objects';
  *
  * Size: `view="spine"` uses the spine's natural size; `view="front"` takes `height` (CSS length)
  * and derives the width from the object's aspect ratio, or `width` when given instead.
+ * `selected` (true or false) shows the tick used while selecting several items.
  */
-export default function ItemObject({ item, view = 'front', origin, away = false, height, width, lift = true, className = '' }) {
+export default function ItemObject({ item, view = 'front', origin, away = false, height, width, lift = true, selected, className = '' }) {
   const reduceMotion = useReducedMotion();
   const aspect = frontAspect(item.kind, item.format);
 
@@ -37,6 +45,12 @@ export default function ItemObject({ item, view = 'front', origin, away = false,
       style={size}
     >
       <Cover item={item} view={view} className="size-full" style={view === 'spine' ? { width: '100%', height: '100%' } : undefined} />
+      {view === 'front' && item.status === 'active' && item.progress != null && <Bookmark item={item} />}
+      {selected !== undefined && (
+        <span className={`lib-check ${selected ? 'lib-check--on' : ''}`} aria-hidden="true">
+          {selected && <Check className="size-3.5" strokeWidth={3.5} />}
+        </span>
+      )}
       {item.lentTo && (
         <span className="lib-lent" aria-hidden="true">
           <HandHelping className="size-3" strokeWidth={2.5} />

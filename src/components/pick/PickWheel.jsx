@@ -9,6 +9,7 @@ import { kindLine } from '../../lib/shelf';
 import { DURATION, SPRING, WHEEL, exit, fade } from '../../lib/motion';
 import {
   MAX_SLICES,
+  MAX_SLICES_PHONE,
   layoutSlices,
   polar,
   sampleItems,
@@ -18,6 +19,7 @@ import {
   spinTarget,
   wrapLabel,
 } from '../../lib/wheel';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { btnPrimary, btnSecondary } from '../ui';
 
 const SIZE = 320;
@@ -171,7 +173,7 @@ function Result({ item, getOrigin, actions }) {
         <Cover item={item} className="w-24 sm:w-32" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="font-display text-3xl leading-[1.05] font-extrabold break-words text-ink sm:text-4xl">{item.title}</p>
+        <p className="font-display text-2xl leading-[1.05] font-extrabold break-words text-ink sm:text-4xl">{item.title}</p>
         {item.creator && <p className="mt-1 text-sm text-ink">{item.creator}</p>}
         <p className="tabular mt-1 text-sm text-muted">{meta.join(' · ')}</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">{actions}</div>
@@ -192,6 +194,7 @@ export default function PickWheel({ pool, weightOf, resetKey, renderActions }) {
   const uid = useId();
   const gradientId = `wood-${uid.replace(/[^a-zA-Z0-9]/g, '')}`;
   const reduceMotion = useReducedMotion();
+  const maxSlices = useMediaQuery('(min-width: 640px)') ? MAX_SLICES : MAX_SLICES_PHONE;
   const [skips, setSkips] = useState([]);
   const [seed, setSeed] = useState(() => Math.random());
   const [spinning, setSpinning] = useState(false);
@@ -208,12 +211,12 @@ export default function PickWheel({ pool, weightOf, resetKey, renderActions }) {
   const skippedInPool = pool.length - candidates.length;
 
   const slices = useMemo(() => {
-    const picked = new Set(sampleItems(candidates, MAX_SLICES, weightOf, seededRandom(seed)).map((i) => i.id));
+    const picked = new Set(sampleItems(candidates, maxSlices, weightOf, seededRandom(seed)).map((i) => i.id));
     return layoutSlices(
       candidates.filter((i) => picked.has(i.id)),
       weightOf,
     );
-  }, [candidates, weightOf, seed]);
+  }, [candidates, weightOf, seed, maxSlices]);
   const hidden = candidates.length - slices.length;
 
   const winner = result && result.key === resetKey ? result.item : null;
@@ -299,7 +302,7 @@ export default function PickWheel({ pool, weightOf, resetKey, renderActions }) {
   const showWinner = liveWinner && !spinning;
 
   return (
-    <section aria-label="Picker wheel" className="rounded-md border border-line bg-surface p-4 sm:p-5">
+    <section aria-label="Picker wheel" className="rounded-md border border-line bg-surface p-3 sm:p-5">
       <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1">
         <p className="tabular text-sm text-muted">
           {hidden > 0 ? `${slices.length} of ${candidates.length}` : slices.length} on the wheel
@@ -313,7 +316,7 @@ export default function PickWheel({ pool, weightOf, resetKey, renderActions }) {
               clear();
               setSeed(Math.random());
             }}
-            title={`The wheel holds ${MAX_SLICES}. Reshuffle to draw a different ${MAX_SLICES}.`}
+            title={`The wheel holds ${maxSlices}. Reshuffle to draw a different ${maxSlices}.`}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-accent hover:bg-raised disabled:opacity-50"
           >
             <Shuffle aria-hidden="true" className="size-3.5" />
@@ -332,7 +335,7 @@ export default function PickWheel({ pool, weightOf, resetKey, renderActions }) {
         </div>
       ) : (
         <>
-          <div ref={wheelRef} className="relative mx-auto mt-4 aspect-square w-full max-w-[24rem]">
+          <div ref={wheelRef} className="relative mx-auto mt-2 aspect-square w-full max-w-[24rem]">
             {/* Clip so the rotated square never widens the page. */}
             <div className="absolute inset-0 overflow-hidden rounded-full" style={{ filter: 'var(--obj-contact)' }}>
               <motion.div style={{ rotate: rotation }} className={`size-full ${spinning ? 'will-change-transform' : ''}`}>

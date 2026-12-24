@@ -24,7 +24,7 @@ function NightToggle({ on, onToggle }) {
         on ? 'border-accent bg-raised text-ink' : 'border-line-strong text-muted hover:text-ink'
       }`}
     >
-      <Users aria-hidden="true" className="size-4" />
+      <Users aria-hidden="true" className="size-4 max-sm:hidden" />
       Game night
       <span
         aria-hidden="true"
@@ -129,12 +129,12 @@ export default function Pick({ items, activity, locations, itemsApi, nightApi, o
   };
 
   const start = (item) => {
-    const previous = item.status;
-    itemsApi.updateItem(item.id, { status: 'active' });
+    const previous = { status: item.status, progress: item.progress };
+    itemsApi.updateItem(item.id, { status: 'active', progress: null });
     toast.show({
       message: `Started ${item.title}. It's on your Now shelf.`,
       actionLabel: 'Undo',
-      onAction: () => itemsApi.updateItem(item.id, { status: previous }),
+      onAction: () => itemsApi.updateItem(item.id, previous),
     });
   };
 
@@ -202,6 +202,9 @@ export default function Pick({ items, activity, locations, itemsApi, nightApi, o
         label: 'Any player count',
         onClick: () => setSource('any'),
       });
+    if (!effective.includeLent && wheelPool(items, { ...effective, includeLent: true }, { players }).length > 0) {
+      actions.push({ label: 'Include lent items', onClick: () => setPick({ ...pick, includeLent: true }) });
+    }
     if (pickFilterCount(effective) > 0) {
       actions.push({
         label: 'Reset filters',
@@ -236,12 +239,12 @@ export default function Pick({ items, activity, locations, itemsApi, nightApi, o
   const showFilters = !locked && items.length > 0;
 
   return (
-    <div className={`space-y-5 sm:space-y-6 ${nightMode ? '' : 'mx-auto max-w-xl'}`}>
-      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+    <div className={`space-y-4 sm:space-y-6 ${nightMode ? '' : 'mx-auto max-w-xl'}`}>
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-3 sm:items-start sm:gap-x-6">
         <div className="min-w-0">
           {nightMode ? (
             <>
-              <h2 className="tabular font-display text-3xl font-extrabold sm:text-4xl">
+              <h2 className="tabular font-display text-2xl font-extrabold sm:text-4xl">
                 <span className="sr-only">Game night, </span>
                 <time dateTime={night.date}>{formatNightDate(night.date)}</time>
               </h2>
@@ -262,8 +265,8 @@ export default function Pick({ items, activity, locations, itemsApi, nightApi, o
             </>
           ) : (
             <>
-              <h2 className="font-display text-3xl font-extrabold sm:text-4xl">Can't decide?</h2>
-              <p className="mt-1 text-muted">
+              <h2 className="font-display text-2xl font-extrabold sm:text-4xl">Can't decide?</h2>
+              <p className={`mt-1 text-muted ${items.length ? 'max-sm:hidden' : ''}`}>
                 {items.length === 0 ? 'Spin the wheel once the library has something in it.' : 'Spin and let the wheel choose.'}
               </p>
             </>
@@ -276,7 +279,7 @@ export default function Pick({ items, activity, locations, itemsApi, nightApi, o
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-6">
           <div className="lg:order-last">{stage}</div>
           <div className="space-y-5 lg:space-y-6">
-            <NightPanel nightApi={nightApi} toast={toast} />
+            <NightPanel nightApi={nightApi} items={items} toast={toast} />
             {showFilters && filters}
           </div>
         </div>
