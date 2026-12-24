@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { iconBtn } from './ui';
 
 /**
  * Native modal `<dialog>` shell shared by every dialog in the app.
  * Esc, the backdrop and `onClose` all cancel. Children remount on every open, so forms
- * start fresh. Focus lands on `[data-autofocus]`, else the first field, else the first button.
+ * start fresh. Rendered on `<body>`, so a dialog opened from another tab's panel still shows. Focus lands on `[data-autofocus]`, else the first field, else the first button.
  */
 export default function Modal({ open, onClose, labelledBy, className = 'w-[min(34rem,calc(100vw-2rem))]', children }) {
   const ref = useRef(null);
@@ -30,7 +31,7 @@ export default function Modal({ open, onClose, labelledBy, className = 'w-[min(3
     if (!open && dialog.open) dialog.close();
   }, [open, session]);
 
-  return (
+  return createPortal(
     <dialog
       ref={ref}
       aria-labelledby={labelledBy}
@@ -45,7 +46,8 @@ export default function Modal({ open, onClose, labelledBy, className = 'w-[min(3
       className={`m-auto max-h-[min(42rem,calc(100dvh-2rem))] overflow-hidden rounded-md border border-line-strong bg-surface p-0 text-ink shadow-[0_24px_64px_-24px_oklch(0.08_0.02_55/0.7)] ${className}`}
     >
       {open && <Fragment key={session}>{children}</Fragment>}
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
 

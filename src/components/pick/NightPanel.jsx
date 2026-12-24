@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { collapse } from '../../lib/motion';
-import { Plus, X } from 'lucide-react';
+import { ClipboardCopy, Plus, X } from 'lucide-react';
+import { copyText, nightSummary } from '../../lib/backup';
 import { btnSecondary, field, hint, iconBtnDanger, label } from '../ui';
 
 const STATUSES = [
@@ -98,7 +99,7 @@ function GuestRow({ guest, onStatus, onNote, onRemove }) {
   );
 }
 
-export default function NightPanel({ nightApi, toast }) {
+export default function NightPanel({ nightApi, items, toast }) {
   const { night, setDate, setHouseRule, addGuest, updateGuest, removeGuest, restoreGuest } = nightApi;
   const uid = useId();
   const reduceMotion = useReducedMotion();
@@ -130,6 +131,11 @@ export default function NightPanel({ nightApi, toast }) {
       actionLabel: 'Undo',
       onAction: () => restoreGuest(removed),
     });
+  };
+
+  const copySummary = async () => {
+    const ok = await copyText(nightSummary(night, items));
+    toast.show({ message: ok ? 'Copied the night summary. Paste it in the group chat.' : 'Couldn’t reach the clipboard.' });
   };
 
   const rowMotion = collapse(reduceMotion);
@@ -229,6 +235,13 @@ export default function NightPanel({ nightApi, toast }) {
         <p id={`${uid}-rule-hint`} className={`${hint} mt-1.5`}>
           Saved when you leave the field. Shift + Enter for a new line.
         </p>
+      </div>
+
+      <div className="mt-5 border-t border-line pt-4">
+        <button type="button" onClick={copySummary} className={btnSecondary}>
+          <ClipboardCopy aria-hidden="true" className="size-4" />
+          Copy night summary
+        </button>
       </div>
     </section>
   );

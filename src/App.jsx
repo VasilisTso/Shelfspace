@@ -53,6 +53,8 @@ export default function App() {
   const { theme, toggleTheme } = useTheme();
   const [tab, setTab] = useHashTab(TAB_IDS, TAB_ALIASES);
   const toast = useToast();
+  /** The item open in the detail sheet and the view it came from (for the shared layout). */
+  const [open, setOpen] = useState(null);
   const [logDialog, setLogDialog] = useState({ open: false, entry: null, prefill: null });
   const knownNames = useMemo(() => knownPlayerNames(nightApi.night, activity), [nightApi.night, activity]);
 
@@ -60,7 +62,7 @@ export default function App() {
   const openEditEntry = (entry) => setLogDialog({ open: true, entry, prefill: null });
   const closeLog = () => setLogDialog((d) => ({ ...d, open: false }));
 
-  const saveEntry = (values) => {
+  const saveEntry = ({ progress, ...values }) => {
     const item = items.find((i) => i.id === values.itemId);
     const title = item?.title ?? 'that item';
     if (logDialog.entry) {
@@ -72,17 +74,18 @@ export default function App() {
     const entry = activityApi.addActivity(values);
     if (!entry) return;
     // A new entry can move the item along: started puts it in progress, finished marks it done.
-    const patch = itemPatchForEntry(item, entry);
-    const before = patch && Object.fromEntries(Object.keys(patch).map((key) => [key, item[key]]));
-    if (patch) itemsApi.updateItem(item.id, patch);
+    const patch = { ...itemPatchForEntry(item, entry), ...(progress !== undefined && { progress }) };
+    const changed = item && Object.keys(patch).length > 0;
+    const before = changed && Object.fromEntries(Object.keys(patch).map((key) => [key, item[key]]));
+    if (changed) itemsApi.updateItem(item.id, patch);
     // "Finished X" and "Started X" already say where it moved; a first session needs the hint.
-    const moved = patch?.status === 'active' && entry.type === 'session' ? ` It's on your Now shelf.` : '';
+    const moved = patch.status === 'active' && entry.type === 'session' ? ` It's on your Now shelf.` : '';
     toast.show({
       message: `${activityVerb(item?.kind, entry.type)} ${title}. Logged.${moved}`,
       actionLabel: 'Undo',
       onAction: () => {
         activityApi.removeActivity(entry.id);
-        if (patch) itemsApi.updateItem(item.id, before);
+        if (changed) itemsApi.updateItem(item.id, before);
       },
     });
     closeLog();
@@ -95,12 +98,13 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-dvh pb-24">
+    <div className="min-h-dvh pb-28 sm:pb-24">
       <header className="sticky top-0 z-30 border-b border-line bg-bg">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="flex h-14 items-center justify-between gap-4">
             <Wordmark />
-            <div className="flex items-center gap-1">
+            <Tabs tabs={tabs} active={tab} onChange={setTab} label="Sections" />
+            <div className="flex items-center gap-1 lg:gap-2">
               <BackupMenu
                 itemsApi={itemsApi}
                 locationsApi={locationsApi}
@@ -111,13 +115,12 @@ export default function App() {
               <ThemeToggle theme={theme} onToggle={toggleTheme} />
             </div>
           </div>
-          <Tabs tabs={tabs} active={tab} onChange={setTab} label="Sections" />
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 sm:pt-8">
+      <main className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 sm:pt-6">
         <TabPanel id="library" active={tab}>
-          <Library itemsApi={itemsApi} locationsApi={locationsApi} activity={activity} onLog={openLog} toast={toast} />
+          <Library itemsApi={itemsApi} locationsApi={locationsApi} activity={activity} open={open} setOpen={setOpen} onLog={openLog} toast={toast} />
         </TabPanel>
 
         <TabPanel id="pick" active={tab}>
@@ -133,7 +136,7 @@ export default function App() {
         </TabPanel>
 
         <TabPanel id="log" active={tab}>
-          <Log items={items} activityApi={activityApi} onLog={openLog} onEdit={openEditEntry} toast={toast} />
+          <Log items={items} activityApi={activityApi} onLog={openLog} onEdit={openEditEntry} onOpenItem={(id) => setOpen({ id, origin: 'log' })} toast={toast} />
         </TabPanel>
       </main>
 

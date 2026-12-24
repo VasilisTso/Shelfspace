@@ -1,17 +1,19 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useIsPresent, useReducedMotion } from 'framer-motion';
-import { HandHelping, NotebookPen, Pencil, Trash2, X } from 'lucide-react';
+import { Check, HandHelping, House, NotebookPen, Pencil, Play, Trash2, X } from 'lucide-react';
 import Cover from '../covers/Cover';
+import { Bookmark } from './ItemObject';
 import { RatingInput } from './Rating';
 import { objectLayoutId } from './objects';
 import { frontAspect, frontWidth } from '../../lib/cover';
 import { STATUSES, isDigitalFormat, kindMeta, lengthUnit } from '../../lib/kinds';
+import { PROGRESS_FIELD, progressTotal, progressUnit } from '../../lib/progress';
 import { kindLine } from '../../lib/shelf';
 import { formatLength, formatPlayers, formatShortDate } from '../../lib/format';
 import { DURATION, EASE_OUT_EXPO, SPRING, fade } from '../../lib/motion';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { btnPrimary, btnSecondary, chip, iconBtn } from '../ui';
+import { btnPrimary, btnSecondary, chip, field, iconBtn } from '../ui';
 
 // The panel and the cover layer share this geometry so the cover, which lives in its own fixed
 // layer (outside the sliding, scrolling panel), lands exactly in the panel's cover slot.
@@ -31,12 +33,58 @@ function Fact({ label, children }) {
   );
 }
 
+/** Where the owner is: a small number field that saves on blur or Enter. Emptying it takes the bookmark out. */
+function ProgressInput({ item, onUpdate }) {
+  const id = useId();
+  const unit = progressUnit(item.kind, item.format);
+  const total = progressTotal(item);
+  const stored = item.progress == null ? '' : String(item.progress);
+  const [draft, setDraft] = useState(stored);
+  const [source, setSource] = useState(stored);
+  if (stored !== source) {
+    setSource(stored);
+    setDraft(stored);
+  }
+  const commit = () => {
+    const text = draft.trim().replace(',', '.');
+    if (text !== '' && !(Number(text) >= 0)) setDraft(stored);
+    else {
+      if (total && Number(text) > total) setDraft(String(total));
+      if (text !== stored) onUpdate({ progress: text === '' ? null : Number(text) });
+    }
+  };
+  return (
+    <div className="mt-5">
+      <label htmlFor={id} className="mb-2 block text-sm font-semibold">
+        {PROGRESS_FIELD[unit]}
+      </label>
+      <div className="flex items-center gap-2.5">
+        <input
+          id={id}
+          inputMode={unit === 'hour' ? 'decimal' : 'numeric'}
+          autoComplete="off"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === 'Enter' && commit()}
+          className={`${field} tabular w-24!`}
+        />
+        {total && <span className="tabular text-sm text-muted">of {total}</span>}
+      </div>
+    </div>
+  );
+}
+
+/** Long titles step down so status and rating stay on the first screen. */
+const titleSize = (title) =>
+  title.length > 48 ? 'text-2xl leading-tight' : title.length > 22 ? 'text-3xl leading-[1.05]' : 'text-4xl leading-none md:text-[3.052rem]';
+
 /**
  * Detail sheet for one item: a side sheet on wide screens, a bottom sheet on phones. Modal: the
  * app behind it is inert, Esc and the backdrop close it, focus is trapped and goes back to the
  * object that opened it. The cover arrives from that object through a shared `layoutId`.
  */
-export default function ItemSheet({ item, origin, fromSpine, placeName, stats, onClose, onUpdate, onEdit, onLog, onRemove }) {
+export default function ItemSheet({ item, origin, fromSpine, placeName, stats, onClose, onUpdate, onEdit, onStart, onBack, onLog, onRemove }) {
   const titleId = useId();
   const reduceMotion = useReducedMotion();
   const wide = useMediaQuery('(min-width: 768px)');
@@ -95,6 +143,9 @@ export default function ItemSheet({ item, origin, fromSpine, placeName, stats, o
 
   const players = meta.fields.includes('players') ? formatPlayers(item.minPlayers, item.maxPlayers) : null;
   const physical = !isDigitalFormat(item.format);
+  // The likeliest next step leads. Board games are played, not started or finished.
+  const next =
+    item.kind === 'board' || item.status === 'done' || item.status === 'dropped' ? 'log' : item.status === 'active' ? 'finish' : 'start';
 
   return createPortal(
     <div className="fixed inset-0 z-40" onKeyDown={onKeyDown}>
@@ -125,7 +176,7 @@ export default function ItemSheet({ item, origin, fromSpine, placeName, stats, o
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6 md:px-7">
-          <h2 id={titleId} className="font-display text-4xl leading-none font-extrabold tracking-tight md:text-[3.052rem]">
+          <h2 id={titleId} className={`font-display font-extrabold tracking-tight break-words ${titleSize(item.title)}`}>
             {item.title}
           </h2>
           <p className="mt-2 text-muted">
@@ -134,10 +185,17 @@ export default function ItemSheet({ item, origin, fromSpine, placeName, stats, o
           {(item.creator || item.year) && <p className="mt-0.5 text-sm text-muted">{kindLine(item)}</p>}
 
           {item.lentTo && physical && (
-            <p className="mt-4 inline-flex items-center gap-2 rounded-md bg-raised px-3 py-2 text-sm font-semibold">
-              <HandHelping aria-hidden="true" className="size-4 text-accent" />
-              Lent to {item.lentTo}
-            </p>
+            <div className="mt-4 flex items-center gap-2 rounded-md bg-raised py-1.5 pr-1.5 pl-3 text-sm">
+              <HandHelping aria-hidden="true" className="size-4 shrink-0 text-accent" />
+              <p className="min-w-0 flex-1 font-semibold">
+                Lent to {item.lentTo}
+                {item.lentAt && <span className="tabular font-normal text-muted"> · since {formatShortDate(`${item.lentAt}T00:00`)}</span>}
+              </p>
+              <button type="button" onClick={onBack} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2.5 font-semibold text-accent hover:bg-surface">
+                <House aria-hidden="true" className="size-4" />
+                It’s back
+              </button>
+            </div>
           )}
 
           <fieldset className="mt-6">
@@ -157,6 +215,8 @@ export default function ItemSheet({ item, origin, fromSpine, placeName, stats, o
               ))}
             </div>
           </fieldset>
+
+          {item.status === 'active' && progressUnit(item.kind, item.format) && <ProgressInput item={item} onUpdate={onUpdate} />}
 
           <div className="mt-5">
             <RatingInput
@@ -199,18 +259,29 @@ export default function ItemSheet({ item, origin, fromSpine, placeName, stats, o
           {item.notes && <p className="mt-5 text-sm whitespace-pre-line text-ink">{item.notes}</p>}
         </div>
 
-        <div className="flex shrink-0 flex-wrap gap-2 border-t border-line px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-7">
-          <button type="button" onClick={onLog} className={btnPrimary}>
+        <div className="flex shrink-0 flex-wrap gap-2 border-t border-line px-5 py-3 max-[22.5rem]:px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-7">
+          {next === 'start' && (
+            <button type="button" onClick={onStart} className={btnPrimary}>
+              <Play aria-hidden="true" className="size-4" />
+              Start
+            </button>
+          )}
+          {next === 'finish' && (
+            <button type="button" onClick={() => onLog({ type: 'finished' })} className={btnPrimary}>
+              <Check aria-hidden="true" className="size-4" strokeWidth={2.5} />
+              Finish
+            </button>
+          )}
+          <button type="button" onClick={() => onLog()} className={next === 'log' ? btnPrimary : btnSecondary}>
             <NotebookPen aria-hidden="true" className="size-4" />
             Log
           </button>
-          <button type="button" onClick={onEdit} className={btnSecondary}>
+          <button type="button" onClick={onEdit} className={`${btnSecondary} max-[22.5rem]:px-3`}>
             <Pencil aria-hidden="true" className="size-4" />
-            Edit
+            <span className="max-[22.5rem]:sr-only">Edit</span>
           </button>
-          <button type="button" onClick={onRemove} className={`${btnSecondary} hover:text-danger`}>
+          <button type="button" onClick={onRemove} aria-label="Remove" title="Remove" className={`${iconBtn} ml-auto hover:text-danger!`}>
             <Trash2 aria-hidden="true" className="size-4" />
-            Remove
           </button>
         </div>
       </motion.div>
@@ -229,6 +300,7 @@ export default function ItemSheet({ item, origin, fromSpine, placeName, stats, o
             style={{ width: frontWidth(item, '100%', 'var(--slot-h)'), aspectRatio: aspect }}
           >
             <Cover item={item} className="size-full" style={{ filter: 'var(--obj-pulled)' }} />
+            {item.status === 'active' && item.progress != null && <Bookmark item={item} />}
             {fromSpine && !reduceMotion && (
               <motion.div
                 className="absolute inset-0"

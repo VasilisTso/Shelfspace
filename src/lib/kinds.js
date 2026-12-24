@@ -188,6 +188,8 @@ export function itemPatchForEntry(item, entry) {
   if (entry.type === 'finished') {
     if (item.status !== 'done') patch.status = 'done';
     if (entry.rating > 0 && entry.rating !== item.rating) patch.rating = entry.rating;
+    // The bookmark comes out when it is finished.
+    if (item.progress != null) patch.progress = null;
   } else if (item.kind !== 'board') {
     const fresh = item.status === 'backlog' || item.status === 'wishlist';
     if (item.status !== 'active' && (entry.type === 'started' || fresh)) patch.status = 'active';

@@ -64,7 +64,43 @@ export function useCollection(key, getDefault, normalizeItem, normalizeList) {
     [setItems],
   );
 
+  /**
+   * Patches several records at once. `patches` is a Map of id -> patch. Returns a Map with the
+   * old values of the same fields, so passing it back undoes the change.
+   */
+  const updateMany = useCallback(
+    (patches) => {
+      const before = new Map();
+      for (const item of itemsRef.current) {
+        const patch = patches.get(item.id);
+        if (patch) before.set(item.id, Object.fromEntries(Object.keys(patch).map((key) => [key, item[key]])));
+      }
+      setItems((prev) =>
+        prev.map((item) => (patches.has(item.id) ? normalizeItem({ ...item, ...patches.get(item.id), id: item.id }) ?? item : item)),
+      );
+      return before;
+    },
+    [normalizeItem, setItems],
+  );
+
+  const removeMany = useCallback((ids) => setItems((prev) => prev.filter((item) => !ids.includes(item.id))), [setItems]);
+
+  /** Moves a record `delta` places along the list. */
+  const move = useCallback(
+    (id, delta) => {
+      setItems((prev) => {
+        const from = prev.findIndex((item) => item.id === id);
+        const to = from + delta;
+        if (from === -1 || to < 0 || to >= prev.length) return prev;
+        const next = [...prev];
+        next.splice(to, 0, next.splice(from, 1)[0]);
+        return next;
+      });
+    },
+    [setItems],
+  );
+
   const replace = useCallback((list) => setItems(normalizeList(list) ?? []), [normalizeList, setItems]);
 
-  return { items, add, update, remove, restore, replace };
+  return { items, add, update, updateMany, remove, removeMany, restore, replace, move };
 }

@@ -1,59 +1,91 @@
 import { useId, useState } from 'react';
-import { Plus, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
 import Modal, { ModalActions, ModalHeader } from '../Modal';
 import { LOCATION_KINDS } from '../../lib/kinds';
 import { countLabel } from '../../lib/format';
-import { btnPrimary, btnSecondary, field, iconBtnDanger, label } from '../ui';
+import { btnPrimary, btnSecondary, field, iconBtn, label } from '../ui';
 
 
-/** One place: rename in place (saved on blur or Enter; an empty name snaps back), kind, remove. */
-function PlaceRow({ location, items, onUpdate, onRemove }) {
-  const nameId = useId();
+/** One place: a plain line with its order buttons; Edit opens name, kind and Remove in place. */
+function PlaceRow({ location, items, first, last, editing, onEdit, onUpdate, onMove, onRemove }) {
+  const uid = useId();
   const [draft, setDraft] = useState(location.name);
+  const { icon: Icon } = LOCATION_KINDS.find((k) => k.id === location.kind) ?? LOCATION_KINDS[0];
+  /** Saves the name; an empty one snaps back. */
   const commit = () => {
     const name = draft.trim();
     if (!name) setDraft(location.name);
     else if (name !== location.name) onUpdate(location.id, { name });
   };
-  const Icon = LOCATION_KINDS.find((k) => k.id === location.kind)?.icon;
 
   return (
-    <li className="flex flex-wrap items-center gap-2 py-2.5 sm:flex-nowrap">
-      {Icon && <Icon aria-hidden="true" className="size-4 shrink-0 text-muted" />}
-      <label htmlFor={nameId} className="sr-only">
-        Name of {location.name}
-      </label>
-      <input
-        id={nameId}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            commit();
-          }
-        }}
-        maxLength={60}
-        autoComplete="off"
-        className={`${field} min-w-0 flex-1 max-sm:basis-[calc(100%-1.5rem)]`}
-      />
-      <select
-        aria-label={`Kind of place for ${location.name}`}
-        value={location.kind}
-        onChange={(e) => onUpdate(location.id, { kind: e.target.value })}
-        className={`${field} w-44! shrink-0 pr-8 max-sm:w-auto! max-sm:flex-1`}
-      >
-        {LOCATION_KINDS.map((k) => (
-          <option key={k.id} value={k.id}>
-            {k.label}
-          </option>
-        ))}
-      </select>
-      <span className="tabular w-16 shrink-0 text-right text-sm text-muted">{countLabel(items, 'item')}</span>
-      <button type="button" onClick={() => onRemove(location)} aria-label={`Remove ${location.name}`} className={iconBtnDanger}>
-        <Trash2 aria-hidden="true" className="size-4" />
-      </button>
+    <li className="py-1.5">
+      <div className="flex items-center gap-2.5">
+        <Icon aria-hidden="true" className="size-4 shrink-0 text-muted" />
+        <p className="min-w-0 flex-1">
+          <span className="block truncate font-semibold">{location.name}</span>
+          <span className="tabular block text-sm text-muted">{countLabel(items, 'item')}</span>
+        </p>
+        <button type="button" onClick={() => onMove(location.id, -1)} disabled={first} aria-label={`Move ${location.name} up`} className={`${iconBtn} disabled:opacity-30`}>
+          <ArrowUp aria-hidden="true" className="size-4" />
+        </button>
+        <button type="button" onClick={() => onMove(location.id, 1)} disabled={last} aria-label={`Move ${location.name} down`} className={`${iconBtn} disabled:opacity-30`}>
+          <ArrowDown aria-hidden="true" className="size-4" />
+        </button>
+        <button
+          type="button"
+          aria-expanded={editing}
+          aria-label={`Edit ${location.name}`}
+          onClick={() => {
+            if (editing) commit();
+            onEdit(editing ? null : location.id);
+          }}
+          className={`${iconBtn} aria-expanded:bg-raised aria-expanded:text-ink`}
+        >
+          <Pencil aria-hidden="true" className="size-4" />
+        </button>
+      </div>
+      {editing && (
+        <div className="mt-1.5 mb-2 grid gap-2 rounded-md bg-raised p-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+          <div>
+            <label htmlFor={`${uid}-name`} className={label}>
+              Name
+            </label>
+            <input
+              id={`${uid}-name`}
+              value={draft}
+              autoFocus
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={commit}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                commit();
+                onEdit(null);
+              }}
+              maxLength={60}
+              autoComplete="off"
+              className={`${field} mt-1.5`}
+            />
+          </div>
+          <div>
+            <label htmlFor={`${uid}-kind`} className={label}>
+              Kind
+            </label>
+            <select id={`${uid}-kind`} value={location.kind} onChange={(e) => onUpdate(location.id, { kind: e.target.value })} className={`${field} mt-1.5 pr-8`}>
+              {LOCATION_KINDS.map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button type="button" onClick={() => onRemove(location)} className={`${btnSecondary} hover:text-danger`}>
+            <Trash2 aria-hidden="true" className="size-4" />
+            Remove
+          </button>
+        </div>
+      )}
     </li>
   );
 }
@@ -65,7 +97,8 @@ function PlaceRow({ location, items, onUpdate, onRemove }) {
  */
 function PlacesForm({ locationsApi, itemCounts, titleId, removed, setRemoved, onDone }) {
   const uid = useId();
-  const { locations, addLocation, updateLocation, removeLocation, restoreLocation } = locationsApi;
+  const { locations, addLocation, updateLocation, moveLocation, removeLocation, restoreLocation } = locationsApi;
+  const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
   const [kind, setKind] = useState('physical');
   const [error, setError] = useState('');
@@ -104,17 +137,22 @@ function PlacesForm({ locationsApi, itemCounts, titleId, removed, setRemoved, on
 
       <div className="space-y-5 overflow-y-auto px-5 py-4">
         <p className="text-sm text-muted">
-          Shelves, rooms, apps and accounts. Removing a place keeps its items; they wait under “No place yet”.
+          Shelves, rooms, apps and accounts, in the order your library shows them. Removing a place keeps its items; they wait under “No place yet”.
         </p>
 
         {locations.length > 0 ? (
           <ul className="divide-y divide-line border-y border-line">
-            {locations.map((location) => (
+            {locations.map((location, index) => (
               <PlaceRow
                 key={location.id}
                 location={location}
                 items={itemCounts.get(location.id) ?? 0}
+                first={index === 0}
+                last={index === locations.length - 1}
+                editing={editingId === location.id}
+                onEdit={setEditingId}
                 onUpdate={updateLocation}
+                onMove={moveLocation}
                 onRemove={remove}
               />
             ))}

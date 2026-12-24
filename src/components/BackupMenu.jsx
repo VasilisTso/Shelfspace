@@ -1,111 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { ChevronDown, ClipboardCopy, DatabaseBackup, Download, Images, Upload } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
+import { DatabaseBackup, Download, Images, Upload } from 'lucide-react';
+import Menu from './Menu';
 import Modal, { ModalActions, ModalHeader } from './Modal';
-import { backupFileName, buildBackup, copyText, downloadJson, mergeBackup, nightSummary, parseBackup } from '../lib/backup';
+import { backupFileName, buildBackup, downloadJson, mergeBackup, parseBackup } from '../lib/backup';
 import { exportCovers, importCovers } from '../lib/coverStore';
 import { countLabel, formatShortDate } from '../lib/format';
 import { btnPrimary, btnSecondary, hint } from './ui';
-
-
-function focusItem(menu, index) {
-  const nodes = menu?.querySelectorAll('[role="menuitem"]');
-  if (!nodes?.length) return;
-  nodes[(index + nodes.length) % nodes.length].focus();
-}
-
-/** Menu button pattern: arrows move, Home/End jump, Esc and Tab close, focus returns to the button. */
-function Menu({ label, items }) {
-  const [open, setOpen] = useState(false);
-  const buttonRef = useRef(null);
-  const menuRef = useRef(null);
-  const id = useId();
-
-  useEffect(() => {
-    if (!open) return undefined;
-    focusItem(menuRef.current, 0);
-    const onPointerDown = (event) => {
-      if (!menuRef.current?.contains(event.target) && !buttonRef.current?.contains(event.target)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [open]);
-
-  const close = (refocus = true) => {
-    setOpen(false);
-    if (refocus) buttonRef.current?.focus();
-  };
-
-  const onMenuKeyDown = (event) => {
-    const nodes = [...menuRef.current.querySelectorAll('[role="menuitem"]')];
-    const index = nodes.indexOf(document.activeElement);
-    if (event.key === 'ArrowDown') focusItem(menuRef.current, index + 1);
-    else if (event.key === 'ArrowUp') focusItem(menuRef.current, index - 1);
-    else if (event.key === 'Home') focusItem(menuRef.current, 0);
-    else if (event.key === 'End') focusItem(menuRef.current, nodes.length - 1);
-    else if (event.key === 'Escape') close();
-    else if (event.key === 'Tab') close(false);
-    else return;
-    if (event.key !== 'Tab') event.preventDefault();
-  };
-
-  const onButtonKeyDown = (event) => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      setOpen(true);
-    }
-  };
-
-  return (
-    <div className="relative">
-      <button
-        ref={buttonRef}
-        type="button"
-        id={`${id}-button`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? `${id}-menu` : undefined}
-        onClick={() => setOpen((o) => !o)}
-        onKeyDown={onButtonKeyDown}
-        className="inline-flex h-10 items-center gap-1.5 rounded-md px-2.5 text-sm font-semibold text-muted transition-colors duration-150 hover:bg-raised hover:text-ink aria-expanded:bg-raised aria-expanded:text-ink"
-      >
-        <DatabaseBackup aria-hidden="true" className="size-[1.125rem]" />
-        <span className="max-sm:sr-only">{label}</span>
-        <ChevronDown aria-hidden="true" className="size-4 max-sm:hidden" />
-      </button>
-      {open && (
-        <ul
-          ref={menuRef}
-          id={`${id}-menu`}
-          role="menu"
-          aria-labelledby={`${id}-button`}
-          onKeyDown={onMenuKeyDown}
-          className="absolute right-0 z-40 mt-1.5 w-64 max-w-[calc(100vw-2rem)] rounded-md border border-line-strong bg-surface p-1.5 shadow-[0_12px_32px_-12px_oklch(0.1_0.02_55/0.55)]"
-        >
-          {items.map(({ id: itemId, label: itemLabel, detail, icon: Icon, onSelect, separatorBefore }) => (
-            <li key={itemId} role="none" className={separatorBefore ? 'mt-1 border-t border-line pt-1' : ''}>
-              <button
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                onClick={() => {
-                  close();
-                  onSelect(buttonRef.current);
-                }}
-                className="flex min-h-11 w-full items-start gap-2.5 rounded-sm px-2 py-2 text-left text-sm text-ink hover:bg-raised focus-visible:bg-raised"
-              >
-                <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted" />
-                <span className="min-w-0">
-                  <span className="block font-semibold">{itemLabel}</span>
-                  {detail && <span className="block text-xs text-muted">{detail}</span>}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 function ImportForm({ backup, current, onImport, onCancel, titleId }) {
   const [mode, setMode] = useState('merge');
@@ -194,7 +94,7 @@ function ImportForm({ backup, current, onImport, onCancel, titleId }) {
   );
 }
 
-/** Header menu: export a JSON backup (optionally with cover images), import one (merge or replace, with undo), copy the night summary. */
+/** Header menu: export a JSON backup (optionally with cover images), import one (merge or replace, with undo). */
 export default function BackupMenu({ itemsApi, locationsApi, activityApi, nightApi, toast }) {
   const { items, replaceItems } = itemsApi;
   const { locations, replaceLocations } = locationsApi;
@@ -292,22 +192,15 @@ export default function BackupMenu({ itemsApi, locationsApi, activityApi, nightA
     });
   };
 
-  const copySummary = async (button) => {
-    const ok = await copyText(nightSummary(night, items));
-    button?.focus();
-    toast.show({ message: ok ? 'Copied the night summary. Paste it in the group chat.' : 'Couldn’t reach the clipboard.' });
-  };
-
   const menuItems = [
-    { id: 'copy', label: 'Copy night summary', detail: 'Date, pick and guests as plain text', icon: ClipboardCopy, onSelect: copySummary },
-    { id: 'export', label: 'Export backup', detail: 'Download the library, places and log as JSON', icon: Download, onSelect: exportPlain, separatorBefore: true },
+    { id: 'export', label: 'Export backup', detail: 'Download the library, places and log as JSON', icon: Download, onSelect: exportPlain },
     ...(hasCovers ? [{ id: 'export-covers', label: 'Export with cover images', detail: 'A bigger file that also holds uploaded covers', icon: Images, onSelect: exportWithCovers }] : []),
     { id: 'import', label: 'Import backup…', detail: 'Merge or replace from a backup file', icon: Upload, onSelect: pickFile },
   ];
 
   return (
     <>
-      <Menu label="Backup" items={menuItems} />
+      <Menu label="Backup" icon={DatabaseBackup} items={menuItems} labelClassName="max-lg:sr-only" chevron />
       <input
         ref={fileRef}
         type="file"

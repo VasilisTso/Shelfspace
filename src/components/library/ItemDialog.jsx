@@ -1,15 +1,19 @@
 import { useId, useMemo, useRef, useState } from 'react';
-import { Check, ImageUp, Link2, Loader2, Plus, X } from 'lucide-react';
+import { flushSync } from 'react-dom';
+import { Check, ChevronDown, ImageUp, Link2, Loader2, Plus, X } from 'lucide-react';
 import Modal, { ModalActions, ModalHeader } from '../Modal';
 import Cover from '../covers/Cover';
 import { RatingInput } from './Rating';
 import { COVER_COLORS, swatchFor } from '../../lib/cover';
 import { saveCoverFile } from '../../lib/coverStore';
 import { KINDS, STATUSES, isDigitalFormat, kindHasField, kindMeta, lengthUnit } from '../../lib/kinds';
+import { progressUnit } from '../../lib/progress';
+import { localDateTimeString } from '../../lib/storage';
 import { btnPrimary, btnSecondary, chip, field, hint, label } from '../ui';
 
 const LIMITS = { players: [1, 99], length: [1, 99999], year: [1, 9999] };
 
+const today = () => localDateTimeString().slice(0, 10);
 const str = (value) => (value == null ? '' : String(value));
 
 function toForm(item, defaults) {
@@ -29,6 +33,10 @@ function toForm(item, defaults) {
     rating: item?.rating ?? 0,
     tags: item?.tags?.join(', ') ?? '',
     lentTo: item?.lentTo ?? '',
+    // An older loan without a date keeps it empty; a new one starts today.
+    lentAt: item?.lentTo ? (item.lentAt ?? '') : today(),
+    progress: str(item?.progress),
+    episodes: str(item?.episodes),
     notes: item?.notes ?? '',
     color: item?.color ?? null,
     coverId: item?.coverId ?? null,
@@ -36,7 +44,14 @@ function toForm(item, defaults) {
   };
 }
 
-const parseTags = (text) => [...new Set(text.split(',').map((t) => t.trim()).filter(Boolean))];
+const parseTags = (text) => [
+  ...new Set(
+    text
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean),
+  ),
+];
 const wholeNumber = (text) => (/^\s*\d+\s*$/.test(text) ? Number(text) : NaN);
 const optionalNumber = (text) => (text.trim() === '' ? null : wholeNumber(text));
 
@@ -84,11 +99,18 @@ function validate(form, takenTitles) {
     }
   }
 
+  const unit = progressUnit(form.kind, form.format);
+  if (unit === 'episode' && form.episodes.trim() && !(wholeNumber(form.episodes) >= 1))
+    errors.episodes = 'Use a whole number, or leave it empty.';
+  if (unit && form.progress.trim() && !/^\s*\d+([.,]\d)?\s*$/.test(form.progress)) errors.progress = 'Use a number, or leave it empty.';
+
   if (form.coverUrl.trim() && !isHttpUrl(form.coverUrl)) errors.coverUrl = 'Use a link that starts with https://';
   return errors;
 }
 
-const FIELD_ORDER = ['kind', 'title', 'creator', 'year', 'length', 'minPlayers', 'maxPlayers', 'coverUrl'];
+const FIELD_ORDER = ['kind', 'title', 'creator', 'year', 'length', 'minPlayers', 'maxPlayers', 'episodes', 'progress', 'coverUrl'];
+/** Fields in view before "More details" opens. */
+const BASIC_FIELDS = new Set(['kind', 'title']);
 
 function Field({ id, labelText, error, hintText, className = '', children }) {
   return (
@@ -152,7 +174,7 @@ function KindChoice({ name, value, onChange, error, errorId }) {
   return (
     <fieldset aria-describedby={error ? errorId : undefined}>
       <legend className={label}>What are you adding?</legend>
-      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+      <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5">
         {KINDS.map((kind) => {
           const Icon = kind.icon;
           return (
@@ -166,7 +188,7 @@ function KindChoice({ name, value, onChange, error, errorId }) {
                 className="peer sr-only"
                 data-autofocus={value == null && kind.id === KINDS[0].id ? true : undefined}
               />
-              <span className="flex h-full min-h-20 flex-col items-center justify-center gap-1.5 rounded-md border border-line px-2 py-3 text-center text-sm font-semibold text-muted transition-colors duration-150 hover:border-line-strong hover:text-ink peer-checked:border-accent peer-checked:bg-raised peer-checked:text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
+              <span className="flex h-full min-h-[4.5rem] flex-col items-center justify-center gap-1.5 rounded-md border border-line px-1.5 py-2.5 text-center text-sm font-semibold text-muted transition-colors duration-150 hover:border-line-strong hover:text-ink peer-checked:border-accent peer-checked:bg-raised peer-checked:text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
                 <Icon aria-hidden="true" className="size-6" strokeWidth={1.75} />
                 {kind.label}
               </span>
@@ -285,7 +307,13 @@ function CoverImage({ ids, form, setForm, error, describedBy }) {
       </p>
       {uploadError && <p className="mt-1.5 text-sm font-medium text-danger">{uploadError}</p>}
       {showUrl && (
-        <Field id={ids.coverUrl} labelText="Image link" error={error} className="mt-3" hintText={form.coverId ? 'The uploaded image is used first.' : undefined}>
+        <Field
+          id={ids.coverUrl}
+          labelText="Image link"
+          error={error}
+          className="mt-3"
+          hintText={form.coverId ? 'The uploaded image is used first.' : undefined}
+        >
           <input
             id={ids.coverUrl}
             type="url"
@@ -307,10 +335,12 @@ function CoverImage({ ids, form, setForm, error, describedBy }) {
 function ItemForm({ item, items, locations, allTags, defaults, onSave, onCancel, titleId }) {
   const uid = useId();
   const ids = Object.fromEntries(
-    [...FIELD_ORDER, 'tags', 'platform', 'location', 'lentTo', 'notes', 'file'].map((k) => [k, `${uid}-${k}`]),
+    [...FIELD_ORDER, 'tags', 'platform', 'location', 'lentTo', 'lentAt', 'notes', 'file'].map((k) => [k, `${uid}-${k}`]),
   );
   const [form, setForm] = useState(() => toForm(item, defaults));
   const [submitted, setSubmitted] = useState(false);
+  // Adding asks for the least it can; editing shows everything.
+  const [details, setDetails] = useState(Boolean(item));
 
   const takenTitles = useMemo(
     () => new Set(items.filter((i) => i.id !== item?.id).map((i) => `${i.kind}:${i.title.trim().toLowerCase()}`)),
@@ -324,12 +354,20 @@ function ItemForm({ item, items, locations, allTags, defaults, onSave, onCancel,
   const set = (key) => (value) => setForm((prev) => ({ ...prev, [key]: value }));
 
   const setKind = (kind) =>
-    setForm((prev) => (prev.kind === kind ? prev : { ...prev, kind, format: kindMeta(kind).formats[0].id }));
+    setForm((prev) => (prev.kind === kind ? prev : { ...prev, kind, format: kindMeta(kind).formats[0].id, progress: '', episodes: '' }));
+  // Pages and hours don't convert, so a change of unit starts progress over.
+  const setFormat = (format) =>
+    setForm((prev) => ({
+      ...prev,
+      format,
+      progress: progressUnit(prev.kind, format) === progressUnit(prev.kind, prev.format) ? prev.progress : '',
+    }));
 
   const liveErrors = submitted ? validate(form, takenTitles) : {};
   const meta = form.kind ? kindMeta(form.kind) : null;
   const has = (f) => (form.kind ? kindHasField(form.kind, f) : false);
   const unit = form.kind ? lengthUnit(form.kind, form.format) : 'min';
+  const progress = form.kind ? progressUnit(form.kind, form.format) : null;
   const physical = form.format ? !isDigitalFormat(form.format) : true;
 
   const typedTags = parseTags(form.tags);
@@ -353,10 +391,8 @@ function ItemForm({ item, items, locations, allTags, defaults, onSave, onCancel,
     const found = validate(form, takenTitles);
     const first = FIELD_ORDER.find((k) => found[k]);
     if (first) {
-      const target =
-        first === 'kind'
-          ? document.querySelector(`input[name="${uid}-kind"]`)
-          : document.getElementById(ids[first]);
+      if (!BASIC_FIELDS.has(first) && !details) flushSync(() => setDetails(true));
+      const target = first === 'kind' ? document.querySelector(`input[name="${uid}-kind"]`) : document.getElementById(ids[first]);
       target?.focus();
       return;
     }
@@ -375,6 +411,9 @@ function ItemForm({ item, items, locations, allTags, defaults, onSave, onCancel,
       rating: form.rating,
       tags: typedTags,
       lentTo: physical ? form.lentTo.trim() : '',
+      lentAt: physical && form.lentTo.trim() ? form.lentAt || null : null,
+      episodes: progress === 'episode' ? optionalNumber(form.episodes) : null,
+      progress: progress && form.progress.trim() ? Number(form.progress.replace(',', '.')) : null,
       notes: form.notes.trim(),
       color: form.color,
       coverId: form.coverId,
@@ -382,8 +421,7 @@ function ItemForm({ item, items, locations, allTags, defaults, onSave, onCancel,
     });
   };
 
-  const describedBy = (key, withHint = false) =>
-    liveErrors[key] ? `${ids[key]}-error` : withHint ? `${ids[key]}-hint` : undefined;
+  const describedBy = (key, withHint = false) => (liveErrors[key] ? `${ids[key]}-error` : withHint ? `${ids[key]}-hint` : undefined);
 
   const preview = {
     title: form.title.trim() || 'Untitled',
@@ -409,18 +447,12 @@ function ItemForm({ item, items, locations, allTags, defaults, onSave, onCancel,
         {item ? (
           <ChipChoice legend="Kind" name={`${uid}-kind`} options={KINDS} value={form.kind} onChange={setKind} />
         ) : (
-          <KindChoice
-            name={`${uid}-kind`}
-            value={form.kind}
-            onChange={setKind}
-            error={liveErrors.kind}
-            errorId={`${ids.kind}-error`}
-          />
+          <KindChoice name={`${uid}-kind`} value={form.kind} onChange={setKind} error={liveErrors.kind} errorId={`${ids.kind}-error`} />
         )}
 
         {meta && (
           <>
-            <ChipChoice legend="Format" name={`${uid}-format`} options={meta.formats} value={form.format} onChange={set('format')} />
+            <ChipChoice legend="Format" name={`${uid}-format`} options={meta.formats} value={form.format} onChange={setFormat} />
 
             <div className="flex gap-5">
               <div className="min-w-0 flex-1 space-y-4">
@@ -437,182 +469,249 @@ function ItemForm({ item, items, locations, allTags, defaults, onSave, onCancel,
                     className={field}
                   />
                 </Field>
-                {has('creator') && (
-                  <Field id={ids.creator} labelText={meta.creatorLabel}>
-                    <input id={ids.creator} value={form.creator} onChange={update('creator')} autoComplete="off" maxLength={120} className={field} />
-                  </Field>
-                )}
+                <Field id={ids.location} labelText="Place">
+                  <select id={ids.location} value={form.locationId} onChange={update('locationId')} className={`${field} pr-8`}>
+                    <option value="">No place yet</option>
+                    {locations.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
               </div>
               <div className="hidden w-24 shrink-0 items-end sm:flex" aria-hidden="true">
                 <Cover item={preview} className="w-full" />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {has('year') && (
-                <Field id={ids.year} labelText="Year" error={liveErrors.year}>
-                  <input
-                    id={ids.year}
-                    inputMode="numeric"
-                    value={form.year}
-                    onChange={update('year')}
-                    placeholder="Optional"
-                    aria-invalid={!!liveErrors.year}
-                    aria-describedby={describedBy('year')}
-                    className={`${field} tabular`}
-                  />
-                </Field>
-              )}
-              {has('length') && (
-                <Field id={ids.length} labelText={unit === 'pages' ? 'Pages' : 'Length (min)'} error={liveErrors.length}>
-                  <input
-                    id={ids.length}
-                    inputMode="numeric"
-                    value={form.length}
-                    onChange={update('length')}
-                    placeholder="Optional"
-                    aria-invalid={!!liveErrors.length}
-                    aria-describedby={describedBy('length')}
-                    className={`${field} tabular`}
-                  />
-                </Field>
-              )}
-              {has('players') && (
-                <>
-                  <Field id={ids.minPlayers} labelText="Min players" error={liveErrors.minPlayers}>
-                    <input
-                      id={ids.minPlayers}
-                      inputMode="numeric"
-                      value={form.minPlayers}
-                      onChange={update('minPlayers')}
-                      placeholder={form.kind === 'board' ? undefined : 'Optional'}
-                      aria-invalid={!!liveErrors.minPlayers}
-                      aria-describedby={describedBy('minPlayers')}
-                      className={`${field} tabular`}
-                    />
-                  </Field>
-                  <Field id={ids.maxPlayers} labelText="Max players" error={liveErrors.maxPlayers}>
-                    <input
-                      id={ids.maxPlayers}
-                      inputMode="numeric"
-                      value={form.maxPlayers}
-                      onChange={update('maxPlayers')}
-                      placeholder={form.kind === 'board' ? undefined : 'Optional'}
-                      aria-invalid={!!liveErrors.maxPlayers}
-                      aria-describedby={describedBy('maxPlayers')}
-                      className={`${field} tabular`}
-                    />
-                  </Field>
-                </>
-              )}
-            </div>
+            <button
+              type="button"
+              aria-expanded={details}
+              aria-controls={`${uid}-details`}
+              onClick={() => setDetails((d) => !d)}
+              className="flex min-h-11 w-full items-center justify-between gap-3 border-y border-line text-left text-sm font-semibold"
+            >
+              <span>
+                More details
+                <span className="block font-normal text-muted">{meta.creatorLabel}, status, tags, cover and more</span>
+              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className={`size-4 shrink-0 text-muted transition-transform ${details ? 'rotate-180' : ''}`}
+              />
+            </button>
 
-            {has('platform') && (
-              <Field id={ids.platform} labelText="Platform">
-                <input
-                  id={ids.platform}
-                  value={form.platform}
-                  onChange={update('platform')}
-                  autoComplete="off"
-                  maxLength={40}
-                  placeholder="e.g. Switch, PS5, PC"
-                  className={field}
-                />
-              </Field>
-            )}
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field id={ids.location} labelText="Place">
-                <select id={ids.location} value={form.locationId} onChange={update('locationId')} className={`${field} pr-8`}>
-                  <option value="">No place yet</option>
-                  {locations.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {physical && (
-                <Field id={ids.lentTo} labelText="Lent to" hintText="Leave empty when it’s home.">
+            <div id={`${uid}-details`} hidden={!details} className="space-y-5">
+              {has('creator') && (
+                <Field id={ids.creator} labelText={meta.creatorLabel}>
                   <input
-                    id={ids.lentTo}
-                    value={form.lentTo}
-                    onChange={update('lentTo')}
+                    id={ids.creator}
+                    value={form.creator}
+                    onChange={update('creator')}
                     autoComplete="off"
-                    maxLength={60}
-                    aria-describedby={`${ids.lentTo}-hint`}
+                    maxLength={120}
                     className={field}
                   />
                 </Field>
               )}
-            </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {has('year') && (
+                  <Field id={ids.year} labelText="Year" error={liveErrors.year}>
+                    <input
+                      id={ids.year}
+                      inputMode="numeric"
+                      value={form.year}
+                      onChange={update('year')}
+                      placeholder="Optional"
+                      aria-invalid={!!liveErrors.year}
+                      aria-describedby={describedBy('year')}
+                      className={`${field} tabular`}
+                    />
+                  </Field>
+                )}
+                {has('length') && (
+                  <Field id={ids.length} labelText={unit === 'pages' ? 'Pages' : 'Length (min)'} error={liveErrors.length}>
+                    <input
+                      id={ids.length}
+                      inputMode="numeric"
+                      value={form.length}
+                      onChange={update('length')}
+                      placeholder="Optional"
+                      aria-invalid={!!liveErrors.length}
+                      aria-describedby={describedBy('length')}
+                      className={`${field} tabular`}
+                    />
+                  </Field>
+                )}
+                {has('players') && (
+                  <>
+                    <Field id={ids.minPlayers} labelText="Min players" error={liveErrors.minPlayers}>
+                      <input
+                        id={ids.minPlayers}
+                        inputMode="numeric"
+                        value={form.minPlayers}
+                        onChange={update('minPlayers')}
+                        placeholder={form.kind === 'board' ? undefined : 'Optional'}
+                        aria-invalid={!!liveErrors.minPlayers}
+                        aria-describedby={describedBy('minPlayers')}
+                        className={`${field} tabular`}
+                      />
+                    </Field>
+                    <Field id={ids.maxPlayers} labelText="Max players" error={liveErrors.maxPlayers}>
+                      <input
+                        id={ids.maxPlayers}
+                        inputMode="numeric"
+                        value={form.maxPlayers}
+                        onChange={update('maxPlayers')}
+                        placeholder={form.kind === 'board' ? undefined : 'Optional'}
+                        aria-invalid={!!liveErrors.maxPlayers}
+                        aria-describedby={describedBy('maxPlayers')}
+                        className={`${field} tabular`}
+                      />
+                    </Field>
+                  </>
+                )}
+              </div>
 
-            <ChipChoice legend="Status" name={`${uid}-status`} options={STATUSES} value={form.status} onChange={set('status')} />
-
-            <RatingInput name={`${uid}-rating`} value={form.rating} onChange={set('rating')} legendClassName={label} />
-
-            <div>
-              <Field id={ids.tags} labelText="Tags" hintText="Separate with commas.">
-                <input
-                  id={ids.tags}
-                  value={form.tags}
-                  onChange={update('tags')}
-                  autoComplete="off"
-                  aria-describedby={describedBy('tags', true)}
-                  className={field}
-                />
-              </Field>
-              {suggestions.length > 0 && (
-                <div className="mt-2">
-                  <p className="sr-only" id={`${ids.tags}-suggest`}>
-                    Tags already in your library
-                  </p>
-                  <ul className="flex flex-wrap gap-1.5" aria-labelledby={`${ids.tags}-suggest`}>
-                    {suggestions.map((tag) => (
-                      <li key={tag}>
-                        <button
-                          type="button"
-                          onClick={() => addTag(tag)}
-                          className="inline-flex h-8 items-center rounded-sm border border-dashed border-line-strong px-2 text-xs font-medium text-muted hover:border-solid hover:text-ink"
-                        >
-                          <Plus aria-hidden="true" className="mr-0.5 size-3" strokeWidth={2.5} />
-                          <span className="sr-only">Add tag </span>
-                          {tag}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+              {progress && (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {progress === 'episode' && (
+                    <Field id={ids.episodes} labelText="Episodes" error={liveErrors.episodes}>
+                      <input
+                        id={ids.episodes}
+                        inputMode="numeric"
+                        value={form.episodes}
+                        onChange={update('episodes')}
+                        placeholder="Optional"
+                        aria-invalid={!!liveErrors.episodes}
+                        aria-describedby={describedBy('episodes')}
+                        className={`${field} tabular`}
+                      />
+                    </Field>
+                  )}
+                  <Field
+                    id={ids.progress}
+                    labelText={{ page: 'On page', episode: 'On episode', hour: 'Hours in', min: 'Minutes in' }[progress]}
+                    error={liveErrors.progress}
+                  >
+                    <input
+                      id={ids.progress}
+                      inputMode="decimal"
+                      value={form.progress}
+                      onChange={update('progress')}
+                      placeholder="Optional"
+                      aria-invalid={!!liveErrors.progress}
+                      aria-describedby={describedBy('progress')}
+                      className={`${field} tabular`}
+                    />
+                  </Field>
                 </div>
               )}
-            </div>
 
-            <div className="flex gap-4 sm:block">
-              <div className="w-20 shrink-0 self-end sm:hidden" aria-hidden="true">
-                <Cover item={preview} className="w-full" />
+              {has('platform') && (
+                <Field id={ids.platform} labelText="Platform">
+                  <input
+                    id={ids.platform}
+                    value={form.platform}
+                    onChange={update('platform')}
+                    autoComplete="off"
+                    maxLength={40}
+                    placeholder="e.g. Switch, PS5, PC"
+                    className={field}
+                  />
+                </Field>
+              )}
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                {physical && (
+                  <Field id={ids.lentTo} labelText="Lent to" hintText="Leave empty when it’s home.">
+                    <input
+                      id={ids.lentTo}
+                      value={form.lentTo}
+                      onChange={update('lentTo')}
+                      autoComplete="off"
+                      maxLength={60}
+                      aria-describedby={`${ids.lentTo}-hint`}
+                      className={field}
+                    />
+                  </Field>
+                )}
+                {physical && form.lentTo.trim() && (
+                  <Field id={ids.lentAt} labelText="Since">
+                    <input
+                      id={ids.lentAt}
+                      type="date"
+                      value={form.lentAt}
+                      max={today()}
+                      onChange={update('lentAt')}
+                      className={`${field} tabular`}
+                    />
+                  </Field>
+                )}
               </div>
-              <div className="min-w-0 flex-1">
-                <ColorPicker name={`${uid}-color`} value={form.color} onChange={set('color')} />
+
+              <ChipChoice legend="Status" name={`${uid}-status`} options={STATUSES} value={form.status} onChange={set('status')} />
+
+              <RatingInput name={`${uid}-rating`} value={form.rating} onChange={set('rating')} legendClassName={label} />
+
+              <div>
+                <Field id={ids.tags} labelText="Tags" hintText="Separate with commas.">
+                  <input
+                    id={ids.tags}
+                    value={form.tags}
+                    onChange={update('tags')}
+                    autoComplete="off"
+                    aria-describedby={describedBy('tags', true)}
+                    className={field}
+                  />
+                </Field>
+                {suggestions.length > 0 && (
+                  <div className="mt-2">
+                    <p className="sr-only" id={`${ids.tags}-suggest`}>
+                      Tags already in your library
+                    </p>
+                    <ul className="flex flex-wrap gap-1.5" aria-labelledby={`${ids.tags}-suggest`}>
+                      {suggestions.map((tag) => (
+                        <li key={tag}>
+                          <button
+                            type="button"
+                            onClick={() => addTag(tag)}
+                            className="inline-flex h-8 items-center rounded-sm border border-dashed border-line-strong px-2 text-xs font-medium text-muted hover:border-solid hover:text-ink"
+                          >
+                            <Plus aria-hidden="true" className="mr-0.5 size-3" strokeWidth={2.5} />
+                            <span className="sr-only">Add tag </span>
+                            {tag}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
+
+              <div className="flex gap-4 sm:block">
+                <div className="w-20 shrink-0 self-end sm:hidden" aria-hidden="true">
+                  <Cover item={preview} className="w-full" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <ColorPicker name={`${uid}-color`} value={form.color} onChange={set('color')} />
+                </div>
+              </div>
+
+              <CoverImage ids={ids} form={form} setForm={setForm} error={liveErrors.coverUrl} describedBy={describedBy('coverUrl')} />
+
+              <Field id={ids.notes} labelText="Notes">
+                <textarea
+                  id={ids.notes}
+                  value={form.notes}
+                  onChange={update('notes')}
+                  rows={3}
+                  maxLength={2000}
+                  className={`${field} h-auto py-2`}
+                />
+              </Field>
             </div>
-
-            <CoverImage
-              ids={ids}
-              form={form}
-              setForm={setForm}
-              error={liveErrors.coverUrl}
-              describedBy={describedBy('coverUrl')}
-            />
-
-            <Field id={ids.notes} labelText="Notes">
-              <textarea
-                id={ids.notes}
-                value={form.notes}
-                onChange={update('notes')}
-                rows={3}
-                maxLength={2000}
-                className={`${field} h-auto py-2`}
-              />
-            </Field>
           </>
         )}
       </div>

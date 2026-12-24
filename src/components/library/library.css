@@ -79,6 +79,11 @@
     padding-inline: 1rem;
     border-radius: 0;
   }
+  /* Short boards fit the screen (often two side by side), so they stay inside the gutter. */
+  .lib-board--fits {
+    margin-inline: 0;
+    padding-inline: 0.5rem;
+  }
   .lib-board::-webkit-scrollbar {
     display: none;
   }
@@ -89,7 +94,7 @@
   /* More on the board: the far edge fades out, and clears once scrolled to the end. The mask
    * lives only in the scroll-driven animation, so a board that fits (no active timeline) has none. */
   @supports (animation-timeline: scroll()) {
-    .lib-board {
+    .lib-board:not(.lib-board--fits) {
       animation: board-fade linear both;
       animation-timeline: scroll(self inline);
     }
@@ -176,4 +181,96 @@
   background: var(--accent-fill);
   color: var(--on-accent);
   box-shadow: 0 0 0 2px var(--bg);
+}
+
+/* The wall: each place asks for the width its things need (--w) and shares spare room in
+ * proportion. A small place never stretches far past its things. */
+.lib-wall {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2rem 1.5rem;
+}
+.lib-place {
+  flex: 1 1 100%;
+}
+.lib-place--small {
+  flex: var(--grow) 1 max(9.5rem, var(--w));
+  max-width: 100%;
+}
+@media (min-width: 640px) {
+  .lib-wall {
+    gap: 2.25rem 2rem;
+  }
+  .lib-place--small {
+    flex-basis: max(13rem, var(--w));
+    max-width: min(100%, max(26rem, var(--w)));
+  }
+}
+
+/* "Now": one row at every width, covers on one baseline whatever their titles do. */
+.lib-now {
+  --now: 6rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-inline: -1rem;
+  padding: 0.5rem 1rem 0.25rem;
+  scroll-padding-inline: 1rem;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.lib-now::-webkit-scrollbar {
+  display: none;
+}
+@media (min-width: 640px) {
+  .lib-now {
+    --now: 7rem;
+    gap: 1.25rem;
+    margin-inline: -1.5rem;
+    padding-inline: 1.5rem;
+    scroll-padding-inline: 1.5rem;
+  }
+}
+
+/* Progress: a cloth bookmark hanging over the front. A physical thing, so it may cast a shadow. */
+.lib-bookmark {
+  position: absolute;
+  top: -3px;
+  right: 14%;
+  z-index: 1;
+  width: clamp(5px, 9%, 1.125rem);
+  background: linear-gradient(to right, oklch(0.5 0.17 25), oklch(0.42 0.15 24));
+  box-shadow: inset 1px 0 0 oklch(0.7 0.13 28 / 0.7);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 0.35rem), 0 100%);
+}
+
+/* Tick on an object while selecting several. */
+.lib-check {
+  position: absolute;
+  top: -0.375rem;
+  left: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  translate: -50% 0;
+  border: 2px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+}
+.lib-check--on {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+/* The object in hand while arranging. */
+.lib-obj--held {
+  outline: 2px dashed var(--accent);
+  outline-offset: 4px;
+}
+.lib-obj--held .cv {
+  filter: var(--obj-pulled);
 }
